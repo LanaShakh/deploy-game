@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ДЕПЛОЙ</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0a0e17;
+    --terminal: #0d1117;
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d29922;
+    --blue: #58a6ff;
+    --purple: #bc8cff;
+    --orange: #f0883e;
+    --dimmed: #484f58;
+    --text: #c9d1d9;
+    --border: #21262d;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* === SCANLINES === */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,.08) 2px,
+      rgba(0,0,0,.08) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* === SCREEN CONTAINER === */
+  .screen {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    padding: 20px;
+    text-align: center;
+    z-index: 10;
+    transition: filter .1s;
+  }
+
+  /* === TITLE === */
+  .title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 32px;
+    color: var(--green);
+    margin-bottom: 6px;
+    text-shadow: 0 0 20px rgba(63,185,80,.4), 0 0 60px rgba(63,185,80,.15);
+    letter-spacing: 4px;
+  }
+
+  .subtitle {
+    font-size: 11px;
+    color: var(--dimmed);
+    margin-bottom: 30px;
+    letter-spacing: 1px;
+  }
+
+  /* === TIMER === */
+  .timer-wrap {
+    margin-bottom: 24px;
+  }
+
+  .timer {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 48px;
+    color: var(--green);
+    text-shadow: 0 0 30px rgba(63,185,80,.5);
+    transition: color .3s;
+  }
+
+  .timer.danger { color: var(--red); text-shadow: 0 0 30px rgba(248,81,73,.5); }
+  .timer.warning { color: var(--yellow); text-shadow: 0 0 30px rgba(210,153,34,.5); }
+
+  .timer-label {
+    font-size: 10px;
+    color: var(--dimmed);
+    margin-top: 4px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* === DEPLOY BUTTON === */
+  .deploy-btn {
+    position: relative;
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    border: 3px solid var(--green);
+    background: radial-gradient(circle at 40% 35%, #162b1f, #0d1117 70%);
+    color: var(--green);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    cursor: pointer;
+    outline: none;
+    transition: all .2s;
+    box-shadow:
+      0 0 30px rgba(63,185,80,.15),
+      inset 0 0 30px rgba(63,185,80,.05);
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .deploy-btn:hover {
+    box-shadow:
+      0 0 50px rgba(63,185,80,.3),
+      inset 0 0 40px rgba(63,185,80,.1);
+    transform: scale(1.03);
+  }
+
+  .deploy-btn.active {
+    border-color: var(--red);
+    color: var(--red);
+    background: radial-gradient(circle at 40% 35%, #2b1616, #0d1117 70%);
+    box-shadow:
+      0 0 50px rgba(248,81,73,.3),
+      inset 0 0 40px rgba(248,81,73,.1);
+    animation: btn-pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes btn-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.04); }
+  }
+
+  .deploy-btn.moving {
+    transition: left .4s ease, top .4s ease;
+  }
+
+  .hint {
+    font-size: 10px;
+    color: var(--dimmed);
+    letter-spacing: 1px;
+  }
+
+  /* === CONSOLE LOG === */
+  .console {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 180px;
+    background: var(--terminal);
+    border-top: 1px solid var(--border);
+    padding: 10px 14px;
+    font-size: 11px;
+    line-height: 1.7;
+    overflow: hidden;
+    text-align: left;
+    z-index: 50;
+    opacity: 0;
+    transform: translateY(100%);
+    transition: all .3s ease;
+  }
+
+  .console.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .console .line { white-space: nowrap; animation: line-in .2s ease; }
+  .console .error { color: var(--red); }
+  .console .warn { color: var(--yellow); }
+  .console .info { color: var(--blue); }
+  .console .success { color: var(--green); }
+  .console .ai { color: var(--purple); }
+
+  @keyframes line-in {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  /* === POPUP NOTIFICATIONS === */
+  .popup {
+    position: fixed;
+    background: #1c2028;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 13px;
+    max-width: 360px;
+    z-index: 200;
+    box-shadow: 0 8px 32px rgba(0,0,0,.5);
+    animation: popup-in .3s ease;
+    pointer-events: none;
+  }
+
+  .popup .popup-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+
+  .popup .popup-body {
+    color: #8b949e;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  @keyframes popup-in {
+    from { opacity: 0; transform: translateY(20px) scale(.9); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes popup-out {
+    to { opacity: 0; transform: translateY(-20px) scale(.9); }
+  }
+
+  /* === GLITCH EFFECT === */
+  .glitch {
+    animation: glitch .1s linear;
+  }
+
+  @keyframes glitch {
+    0% { transform: translate(2px, -1px) skew(-1deg); filter: hue-rotate(30deg); }
+    25% { transform: translate(-3px, 2px) skew(2deg); filter: hue-rotate(-30deg); }
+    50% { transform: translate(1px, -2px) skew(-2deg); filter: hue-rotate(60deg); }
+    75% { transform: translate(-2px, 1px) skew(1deg); filter: hue-rotate(-60deg); }
+    100% { transform: translate(0) skew(0); filter: hue-rotate(0); }
+  }
+
+  /* === SHAKE === */
+  .shake { animation: shake .4s linear; }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    10% { transform: translateX(-8px) rotate(-1deg); }
+    20% { transform: translateX(8px) rotate(1deg); }
+    30% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    50% { transform: translateX(-4px); }
+    60% { transform: translateX(4px); }
+    70% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+
+  /* === MEGA SHAKE === */
+  .mega-shake { animation: megashake .3s linear infinite; }
+
+  @keyframes megashake {
+    0% { transform: translate(0,0) rotate(0); }
+    20% { transform: translate(-5px,3px) rotate(-2deg); }
+    40% { transform: translate(4px,-4px) rotate(1deg); }
+    60% { transform: translate(-3px,2px) rotate(-1deg); }
+    80% { transform: translate(5px,-2px) rotate(2deg); }
+    100% { transform: translate(0,0) rotate(0); }
+  }
+
+  /* === PROGRESS BAR === */
+  .progress-wrap {
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto 20px;
+    opacity: 0;
+    transition: opacity .3s;
+  }
+
+  .progress-wrap.visible { opacity: 1; }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--dimmed);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .progress-bar {
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--green);
+    border-radius: 3px;
+    transition: width .3s, background .3s;
+  }
+
+  .progress-fill.danger { background: var(--red); }
+
+  /* === RESULT SCREEN === */
+  .result {
+    display: none;
+    text-align: center;
+  }
+
+  .result.visible { display: block; }
+
+  .result-time {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 44px;
+    color: var(--green);
+    text-shadow: 0 0 40px rgba(63,185,80,.4);
+    margin: 10px 0;
+  }
+
+  .result-msg {
+    font-size: 14px;
+    color: var(--dimmed);
+    margin-bottom: 8px;
+    line-height: 1.6;
+  }
+
+  .result-rank {
+    font-size: 12px;
+    color: var(--yellow);
+    margin-bottom: 24px;
+  }
+
+  .share-btn {
+    background: var(--green);
+    color: #0a0e17;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 24px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    margin: 4px;
+    transition: all .15s;
+  }
+
+  .share-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(63,185,80,.3); }
+
+  .retry-btn {
+    background: none;
+    color: var(--dimmed);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    margin: 4px;
+    transition: all .15s;
+  }
+
+  .retry-btn:hover { border-color: var(--text); color: var(--text); }
+
+  /* === FLOATING ERRORS === */
+  .float-error {
+    position: fixed;
+    font-size: 12px;
+    color: var(--red);
+    pointer-events: none;
+    z-index: 100;
+    animation: float-up 2.5s ease-out forwards;
+    white-space: nowrap;
+    text-shadow: 0 0 10px rgba(248,81,73,.3);
+  }
+
+  @keyframes float-up {
+    0% { opacity: 1; transform: translateY(0) rotate(0deg); }
+    70% { opacity: .7; }
+    100% { opacity: 0; transform: translateY(-200px) rotate(10deg); }
+  }
+
+  /* === VIGNETTE === */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 500;
+    opacity: 0;
+    transition: opacity .3s;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(248,81,73,.15) 100%);
+  }
+
+  .vignette.danger { opacity: 1; background: radial-gradient(ellipse at center, transparent 30%, rgba(248,81,73,.25) 100%); }
+
+  /* === INVERT FLASH === */
+  .invert-flash {
+    animation: invertflash .15s;
+  }
+  @keyframes invertflash {
+    0%, 100% { filter: none; }
+    50% { filter: invert(1); }
+  }
+
+  @media (max-width: 500px) {
+    .title { font-size: 22px; }
+    .timer { font-size: 36px; }
+    .deploy-btn { width: 150px; height: 150px; font-size: 12px; }
+    .console { height: 140px; font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette" id="vignette"></div>
+
+<div class="screen" id="screen">
+  <!-- START SCREEN -->
+  <div id="start-screen">
+    <div class="title">DEPLOY</div>
+    <div class="subtitle">$ npm run production</div>
+
+    <div class="timer-wrap">
+      <div class="timer" id="timer">0.00</div>
+      <div class="timer-label" id="timer-label">секунд в продакшне</div>
+    </div>
+
+    <div class="progress-wrap" id="progress-wrap">
+      <div class="progress-label">
+        <span>ДЕПЛОЙ</span>
+        <span id="progress-pct">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+
+    <button class="deploy-btn" id="deploy-btn">
+      DEPLOY
+    </button>
+
+    <div class="hint" id="hint">Зажми и держи, чтобы задеплоить</div>
+  </div>
+
+  <!-- RESULT SCREEN -->
+  <div class="result" id="result-screen">
+    <div class="title" style="font-size:20px; margin-bottom:16px;">💥 PRODUCTION DOWN</div>
+    <div class="result-msg" id="result-msg"></div>
+    <div class="result-time" id="result-time">0.00</div>
+    <div class="result-msg">секунд в продакшне</div>
+    <div class="result-rank" id="result-rank"></div>
+    <button class="share-btn" onclick="shareResult()">📋 Скопировать результат</button>
+    <button class="retry-btn" onclick="resetGame()">Задеплоить снова ↺</button>
+  </div>
+</div>
+
+<div class="console" id="console"></div>
+
+<script>
+// ============ STATE ============
+let isHolding = false;
+let startTime = 0;
+let elapsed = 0;
+let timerInterval = null;
+let chaosInterval = null;
+let consoleInterval = null;
+let popupTimeout = null;
+let gameOver = false;
+let chaosLevel = 0;
+let lastDistraction = 0;
+let btnMoveCount = 0;
+
+const $ = id => document.getElementById(id);
+const btn = $('deploy-btn');
+const timerEl = $('timer');
+const consoleEl = $('console');
+const screenEl = $('screen');
+const vignetteEl = $('vignette');
+const progressWrap = $('progress-wrap');
+const progressFill = $('progress-fill');
+const progressPct = $('progress-pct');
+
+// ============ CONSOLE MESSAGES ============
+const consoleMsgs = {
+  early: [
+    { type: 'info', text: '$ npm run build...' },
+    { type: 'info', text: 'Compiling 847 modules...' },
+    { type: 'warn', text: '⚠ node_modules weighs 2.1 GB' },
+    { type: 'success', text: '✓ Build complete in 4.2s' },
+    { type: 'info', text: '$ deploying to production...' },
+    { type: 'info', text: 'Uploading bundle... 12%' },
+    { type: 'info', text: 'Uploading bundle... 34%' },
+    { type: 'success', text: '✓ Assets uploaded' },
+    { type: 'info', text: 'Running migrations...' },
+    { type: 'warn', text: '⚠ Claude: «Я немного переписал базу данных»' },
+    { type: 'success', text: '✓ Server responding on :3000' },
+  ],
+  mid: [
+    { type: 'error', text: '✗ TypeError: undefined is not a function' },
+    { type: 'warn', text: '⚠ Memory usage: 94%' },
+    { type: 'ai', text: '🤖 Cursor: «Подожди, я всё исправлю...»' },
+    { type: 'error', text: '✗ Cannot read property \'deploy\' of null' },
+    { type: 'warn', text: '⚠ 47 vulnerabilities found (12 critical)' },
+    { type: 'ai', text: '🤖 Claude: «Прости, я случайно удалил .env»' },
+    { type: 'error', text: '✗ FATAL: password authentication failed' },
+    { type: 'warn', text: '⚠ package.json has 340 dependencies' },
+    { type: 'ai', text: '🤖 GPT: «Код выглядит правильным» (нет)' },
+    { type: 'error', text: '✗ ERR_MODULE_NOT_FOUND: \'react\'' },
+    { type: 'warn', text: '⚠ Docker container using 99.7% CPU' },
+    { type: 'error', text: '✗ CORS policy blocked request' },
+    { type: 'ai', text: '🤖 Cursor: «Я переписал весь проект на Rust»' },
+    { type: 'error', text: '✗ Maximum call stack size exceeded' },
+    { type: 'warn', text: '⚠ SSL certificate expired 3 days ago' },
+  ],
+  late: [
+    { type: 'error', text: '✗ KERNEL PANIC: not syncing' },
+    { type: 'error', text: '✗ rm -rf / executed successfully 💀' },
+    { type: 'ai', text: '🤖 Claude: «Я решил переписать на Haskell»' },
+    { type: 'error', text: '✗ AWS bill: $47,000 (this hour)' },
+    { type: 'error', text: '✗ DATABASE DELETED (no backup found)' },
+    { type: 'ai', text: '🤖 Cursor: «Прости, я удалил src/»' },
+    { type: 'error', text: '✗ Production server is on fire 🔥' },
+    { type: 'error', text: '✗ CEO is calling...' },
+    { type: 'ai', text: '🤖 GPT: «А вы пробовали выключить и включить?»' },
+    { type: 'error', text: '✗ git push --force to main (by AI)' },
+    { type: 'error', text: '✗ Segmentation fault (core dumped)' },
+    { type: 'ai', text: '🤖 Claude: «Технически, данные не потеряны. Они в /dev/null»' },
+    { type: 'error', text: '✗ All env variables set to "test"' },
+    { type: 'error', text: '✗ npm audit: 1,247 critical vulnerabilities' },
+    { type: 'ai', text: '🤖 Cursor удалил package-lock.json «для чистоты»' },
+    { type: 'error', text: '✗ Server responded with: "lol"' },
+    { type: 'error', text: '✗ DNS resolves to localhost' },
+    { type: 'ai', text: '🤖 AI закоммитил node_modules в git' },
+  ]
+};
+
+// ============ POPUP MESSAGES ============
+const popups = [
+  // Заказчики
+  { title: '💬 Заказчик', body: 'Мы тут всей семьёй посмотрели на макет. Жене не нравится цвет, сыну — шрифт, тёще — всё. Можно переделать? Только быстро, у нас запуск завтра.' },
+  { title: '💬 Заказчик', body: 'Слушай, а давай сделаем как у Apple, только чтобы с душой, и чтобы анимации как в TikTok, и чтобы грузилось за 0.5 секунды. Бюджет тот же.' },
+  { title: '💬 Заказчик', body: 'Мы решили полностью поменять ТЗ. Новое скину в понедельник. Дедлайн остаётся в пятницу. Справишься же?' },
+  { title: '💬 Заказчик', body: 'А логотип можно побольше? Раза в три. И поярче. И чтобы он крутился. И переливался. И чтобы звук при наведении играл.' },
+  { title: '💬 Заказчик', body: 'Почему сайт не открывается на телефоне моей бабушки? У неё Samsung 2017 года. Это же должно работать везде?' },
+  { title: '💬 Заказчик', body: 'Мы показали сайт знакомому, он сказал что можно лучше. Он на PHP пишет, кстати. Может вам вместе поработать?' },
+  { title: '💬 Заказчик', body: 'А можешь добавить небольшую фичу? Просто чат с ИИ, который отвечает на любые вопросы про наш продукт. К завтрему. Там же просто API подключить?' },
+
+  // Рабочие
+  { title: '💬 PM', body: 'Привет! Стендап через 2 минуты. Подготовь, пожалуйста, отчёт по спринту. И да, инвестор сегодня будет слушать.' },
+  { title: '💬 PM', body: 'Можешь ещё одну маленькую фичу добавить? Совсем простую. Интеграция с блокчейном. Там же просто API подключить, да?' },
+  { title: '💬 Тимлид', body: 'Кто оставил в проде console.log("тут работает???")? Клиенты видят это в консоли браузера. Уже скрин кинули в чат.' },
+  { title: '📧 HR', body: 'Напоминаем: завтра последний день подачи отчёта об использовании ИИ-инструментов. Без отчёта — без премии за квартал.' },
+  { title: '🔔 Slack #general', body: 'Кто сломал прод?? Клиенты пишут, что вместо главной — белый экран. Уже 20 минут. CEO в курсе.' },
+  { title: '💬 Коллега', body: 'Ты на созвоне камеру не включил и был на мьюте весь час. PM спрашивает, ты вообще работаешь или спишь?' },
+  { title: '💬 Коллега', body: 'Я тут случайно смержил свою ветку в мейн. Вроде ничего не сломалось. Или сломалось. Глянь, пожалуйста?' },
+
+  // Жизнь — максимум жизы
+  { title: '💬 Мама', body: 'Сынок, ты сегодня кушал? Я борщ сварила. Заедь забери. И позвони, я волнуюсь. И шапку надень, холодно на улице.' },
+  { title: '💬 Мама', body: 'Я нажала что-то на компьютере и всё пропало. Экран чёрный. Приедь починить, ты же программист, ты в этом разбираешься.' },
+  { title: '💬 Мама', body: 'Скинь пожалуйста деньги на телефон. 200 рублей. И перезвони когда будет минутка. У меня стиральная машинка странно гудит.' },
+  { title: '💬 Друг', body: 'Ты же программист? Мне бы сайт сделать, небольшой, типа маркетплейса. Бесплатно, тебе же не сложно, ты это каждый день делаешь.' },
+  { title: '💬 Друг', body: 'Ты в онлайне, я вижу. Пошли в доту? Одну каточку? Ну давай, мы тебя ждём, нас четверо, пятого не хватает.' },
+  { title: '💬 Жена/Муж', body: 'Ты обещал сегодня пораньше. Уже 9 вечера. Ужин остыл. Собака не гуляна. Мусор не вынесен. Кран течёт.' },
+  { title: '💬 Жена/Муж', body: 'Ты за компьютером уже 11 часов. Ребёнок спрашивает, папа вообще с нами живёт или он в компьютере поселился?' },
+  { title: '💬 Жена/Муж', body: 'Я тебе 40 минут назад написала купить молоко. Ты ответил "ок". Молока нет. Ты вообще в телефон смотришь?' },
+  { title: '💬 Сосед', body: 'Привет! У тебя Wi-Fi нормально работает? Можешь пароль скинуть? Мой интернет третий день не работает, а мне сериал досмотреть надо.' },
+  { title: '💬 Бывший одноклассник', body: 'Привет! Помнишь меня? 8Б класс, последняя парта. Слушай, мне приложение нужно. Несложное. Типа убера, только для выгула собак.' },
+  { title: '💬 Тётя Люда', body: 'Привет! Ты же в компьютерах разбираешься? У меня окно выскакивает, пишет что я айфон выиграла. Это правда? Куда нажимать?' },
+  { title: '💬 Ребёнок', body: 'Пап/мам, а когда ты закончишь работать? Ты обещал поиграть со мной. Уже два дня обещаешь. Я считал.' },
+  { title: '💬 Кот', body: '🐱 [сел на клавиатуру] asdfkjh23rvhkjsdf МЯЯЯУ. Покорми меня. Миска пуста уже 4 минуты. Это неприемлемо.' },
+  { title: '💬 Друг', body: 'Слушай, я тут нейросеть попробовал, она мне за 5 минут сайт сделала. А ты сколько берёшь за такое? Серьёзно?' },
+  { title: '💬 Мама', body: 'А что такое вайбкодинг? Бабушка по телевизору услышала, говорит это что-то неприличное. Объясни нормально.' },
+
+  // Доставка и быт
+  { title: '📦 Wildberries', body: 'Ваш заказ №4478901 прибыл в пункт выдачи! Срок хранения: 2 дня. Не забудьте забрать, потом вернём отправителю.' },
+  { title: '📦 Яндекс.Еда', body: 'Курьер уже у подъезда! Выйдите, пожалуйста. Звонит вам уже 3 минуты. Заказ: 2 пиццы, роллы, кола.' },
+  { title: '🚕 Яндекс Go', body: 'Водитель ожидает вас уже 4 минуты. Через 1 минуту — платное ожидание. Белая Kia Rio, номер А777АА.' },
+  { title: '📱 Госуслуги', body: 'Срок действия вашего загранпаспорта истекает через 14 дней. Запишитесь на приём, пока есть свободные окна.' },
+  { title: '📱 ЖКХ', body: 'Уважаемый жилец! Завтра с 9:00 до 18:00 в вашем доме будет отключено горячее водоснабжение. Приносим извинения.' },
+  { title: '📱 Поликлиника', body: 'Напоминаем: завтра в 8:15 у вас приём у стоматолога. Не забудьте полис. Отменить приём можно до 20:00 сегодня.' },
+
+  // Банк — только 2
+  { title: '🏦 Сбербанк', body: 'Карта *5547: списание 127 340,00 ₽. Покупка: CLOUD SERVER AWS. Если это не вы — позвоните в банк.' },
+  { title: '🏦 Т-Банк', body: 'Карта *8891: списание 12 500,00 ₽. Автоплатёж: ChatGPT + Claude + Cursor + Midjourney. Баланс: 347,22 ₽' },
+
+  // Техническое
+  { title: '🔔 GitHub', body: 'Dependabot opened 94 pull requests in your repository. 12 critical vulnerabilities require immediate attention.' },
+  { title: '🔔 Vercel', body: 'Build failed on main branch. Error: Cannot find module "react". 3 deployments failed in a row.' },
+  { title: '🔔 Sentry', body: '🔥 1,847 new unhandled errors in the last 60 seconds. Users affected: 12,400. Top error: "Cannot read properties of undefined".' },
+  { title: '🔔 Cursor AI', body: 'Я проанализировал твой код и решил переписать всё на TypeScript. Уже начал. Осталось 340 файлов. Отменить нельзя.' },
+];
+
+// ============ FLOATING ERRORS ============
+const floatErrors = [
+  'Error', 'undefined', 'NaN', 'null', '404', '500',
+  'FATAL', 'panic()', 'segfault', 'OOM', '🔥', '💀',
+  'Cannot read', 'stack overflow', 'timeout', 'ENOENT',
+  'SIGKILL', 'core dump', 'unhandled', 'rejected',
+];
+
+// ============ GAME LOGIC ============
+function startHold() {
+  if (gameOver) return;
+  isHolding = true;
+  startTime = performance.now();
+  elapsed = 0;
+  chaosLevel = 0;
+  btnMoveCount = 0;
+
+  btn.classList.add('active');
+  btn.textContent = 'ДЕРЖИ!';
+  $('hint').textContent = 'Не отпускай...';
+  consoleEl.classList.add('visible');
+  consoleEl.innerHTML = '';
+  progressWrap.classList.add('visible');
+
+  timerInterval = setInterval(updateTimer, 30);
+  consoleInterval = setInterval(addConsoleLine, 600);
+  chaosInterval = setInterval(runChaos, 400);
+
+  // First console lines
+  addConsoleLine();
+  setTimeout(addConsoleLine, 200);
+  setTimeout(addConsoleLine, 400);
+}
+
+function endHold() {
+  if (!isHolding || gameOver) return;
+  isHolding = false;
+  gameOver = true;
+
+  clearInterval(timerInterval);
+  clearInterval(chaosInterval);
+  clearInterval(consoleInterval);
+  clearAllPopups();
+
+  btn.classList.remove('active');
+  consoleEl.classList.remove('visible');
+  vignetteEl.classList.remove('danger');
+  screenEl.classList.remove('mega-shake');
+  progressWrap.classList.remove('visible');
+
+  const finalTime = elapsed.toFixed(2);
+
+  // Show result
+  $('start-screen').style.display = 'none';
+  $('result-screen').classList.add('visible');
+  $('result-time').textContent = finalTime;
+  $('result-msg').textContent = getResultMessage(elapsed);
+  $('result-rank').textContent = getResultRank(elapsed);
+
+  document.body.style.filter = '';
+  document.body.className = '';
+}
+
+function updateTimer() {
+  if (!isHolding) return;
+  elapsed = (performance.now() - startTime) / 1000;
+  timerEl.textContent = elapsed.toFixed(2);
+
+  // Timer color
+  if (elapsed > 40) {
+    timerEl.className = 'timer danger';
+  } else if (elapsed > 20) {
+    timerEl.className = 'timer warning';
+  } else {
+    timerEl.className = 'timer';
+  }
+
+  // Progress bar (fake, goes up and down)
+  const fakePct = Math.min(95, (elapsed / 60) * 100 + Math.sin(elapsed * 0.5) * 15);
+  progressFill.style.width = fakePct + '%';
+  progressPct.textContent = Math.round(fakePct) + '%';
+  if (elapsed > 30) progressFill.classList.add('danger');
+
+  // Chaos level
+  chaosLevel = Math.floor(elapsed / 8);
+}
+
+// ============ CHAOS ENGINE ============
+function runChaos() {
+  if (!isHolding) return;
+
+  const now = elapsed;
+
+  // Level 0 (0-8s): just console
+  // Level 1 (8-16s): popups start, occasional shake
+  // Level 2 (16-24s): more popups, float errors, screen shake
+  // Level 3 (24-32s): button starts moving, glitches
+  // Level 4 (32-40s): mega chaos, vignette, invert flashes
+  // Level 5 (40s+): everything at once, maximum insanity
+
+  if (chaosLevel >= 1 && Math.random() < 0.15) {
+    screenEl.classList.add('shake');
+    setTimeout(() => screenEl.classList.remove('shake'), 400);
+  }
+
+  if (chaosLevel >= 1 && Math.random() < 0.1) {
+    showPopup();
+  }
+
+  if (chaosLevel >= 2 && Math.random() < 0.2) {
+    spawnFloatError();
+  }
+
+  if (chaosLevel >= 2 && Math.random() < 0.12) {
+    showPopup();
+  }
+
+  if (chaosLevel >= 2 && Math.random() < 0.12) {
+    moveButton();
+  }
+
+  if (chaosLevel >= 3 && Math.random() < 0.25) {
+    moveButton();
+  }
+
+  if (chaosLevel >= 3 && Math.random() < 0.1) {
+    screenEl.classList.add('glitch');
+    setTimeout(() => screenEl.classList.remove('glitch'), 100);
+  }
+
+  if (chaosLevel >= 4) {
+    vignetteEl.classList.add('danger');
+
+    if (Math.random() < 0.08) {
+      document.body.classList.add('invert-flash');
+      setTimeout(() => document.body.classList.remove('invert-flash'), 150);
+    }
+
+    if (Math.random() < 0.2) {
+      spawnFloatError();
+      spawnFloatError();
+    }
+
+    if (Math.random() < 0.15) {
+      showPopup();
+    }
+  }
+
+  if (chaosLevel >= 5) {
+    screenEl.classList.add('mega-shake');
+
+    if (Math.random() < 0.4) {
+      moveButton();
+    }
+
+    // Speed up console
+    if (Math.random() < 0.3) {
+      addConsoleLine();
+    }
+
+    // Change button text
+    const btnTexts = ['ОТПУСТИ', 'БОЛЬНО!', 'ХВАТИТ', 'ПОМОГИ', 'SOS', '💀', 'ПОЖАР', 'ERROR', 'СТОП'];
+    if (Math.random() < 0.2) {
+      btn.textContent = btnTexts[Math.floor(Math.random() * btnTexts.length)];
+    }
+
+    // Random background color flashes
+    if (Math.random() < 0.1) {
+      document.body.style.background = `hsl(${Math.random()*360}, 50%, 8%)`;
+      setTimeout(() => document.body.style.background = '', 200);
+    }
+  }
+
+  // Shrink button over time
+  if (elapsed > 15) {
+    const scale = Math.max(0.5, 1 - (elapsed - 15) * 0.008);
+    btn.style.transform = `scale(${scale})`;
+  }
+}
+
+function addConsoleLine() {
+  if (!isHolding) return;
+
+  let pool;
+  if (elapsed < 8) pool = consoleMsgs.early;
+  else if (elapsed < 25) pool = consoleMsgs.mid;
+  else pool = consoleMsgs.late;
+
+  const msg = pool[Math.floor(Math.random() * pool.length)];
+  const line = document.createElement('div');
+  line.className = `line ${msg.type}`;
+  line.textContent = `[${elapsed.toFixed(1)}s] ${msg.text}`;
+  consoleEl.appendChild(line);
+
+  // Keep max 12 lines
+  while (consoleEl.children.length > 12) {
+    consoleEl.removeChild(consoleEl.firstChild);
+  }
+
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+function showPopup() {
+  const popup = popups[Math.floor(Math.random() * popups.length)];
+  const el = document.createElement('div');
+  el.className = 'popup';
+  el.innerHTML = `<div class="popup-title">${popup.title}</div><div class="popup-body">${popup.body}</div>`;
+
+  // Random position
+  const x = 10 + Math.random() * (window.innerWidth - 380);
+  const y = 30 + Math.random() * (window.innerHeight - 280);
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+
+  document.body.appendChild(el);
+
+  setTimeout(() => {
+    el.style.animation = 'popup-out .3s ease forwards';
+    setTimeout(() => el.remove(), 300);
+  }, 8000 + Math.random() * 4000);
+}
+
+function clearAllPopups() {
+  document.querySelectorAll('.popup').forEach(p => p.remove());
+  document.querySelectorAll('.float-error').forEach(f => f.remove());
+}
+
+function spawnFloatError() {
+  const el = document.createElement('div');
+  el.className = 'float-error';
+  el.textContent = floatErrors[Math.floor(Math.random() * floatErrors.length)];
+  el.style.left = (10 + Math.random() * (window.innerWidth - 100)) + 'px';
+  el.style.top = (100 + Math.random() * (window.innerHeight - 300)) + 'px';
+  el.style.fontSize = (10 + Math.random() * 14) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2500);
+}
+
+function moveButton() {
+  if (btnMoveCount > 80) return; // allow many more moves
+  btnMoveCount++;
+
+  const range = Math.min(80, 20 + chaosLevel * 12);
+  const dx = (Math.random() - 0.5) * range * 2;
+  const dy = (Math.random() - 0.5) * range * 2;
+  btn.style.position = 'relative';
+  btn.style.left = dx + 'px';
+  btn.style.top = dy + 'px';
+  btn.classList.add('moving');
+
+  // Only sometimes return to center
+  setTimeout(() => {
+    if (Math.random() < 0.25) {
+      btn.style.left = '0px';
+      btn.style.top = '0px';
+    }
+  }, 600);
+}
+
+// ============ RESULTS ============
+function getResultMessage(t) {
+  if (t < 5) return 'Ты отпустил до первого варнинга. Бывает.';
+  if (t < 10) return 'Джун бы продержался дольше. Возможно.';
+  if (t < 20) return 'Неплохо! Cursor только начал всё ломать.';
+  if (t < 30) return 'Серьёзно! Ты пережил волну фейковых уведомлений.';
+  if (t < 45) return 'Железные нервы. Продакшн горел, а ты держался.';
+  if (t < 60) return 'Легенда. Даже AI не смог тебя сломать.';
+  return 'Ты бог деплоя. Твой прод бессмертен. Почти.';
+}
+
+function getResultRank(t) {
+  if (t < 5) return '🏷️ Ранг: Интерн';
+  if (t < 10) return '🏷️ Ранг: Вайбкодер-новичок';
+  if (t < 20) return '🏷️ Ранг: Мидл с тревожностью';
+  if (t < 30) return '🏷️ Ранг: Синьор-деплойщик';
+  if (t < 45) return '🏷️ Ранг: DevOps-самурай';
+  if (t < 60) return '🏷️ Ранг: Бессмертный CTO';
+  return '🏷️ Ранг: Нейрокреатор уровня Бог';
+}
+
+function shareResult() {
+  const time = $('result-time').textContent;
+  const rank = $('result-rank').textContent.replace('🏷️ ', '');
+  const text = `🚀 ДЕПЛОЙ — мой прод продержался ${time} сек!\n${rank}\n\nА ты сколько продержишься? Попробуй 👇`;
+
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(() => {
+      const shareBtn = document.querySelector('.share-btn');
+      shareBtn.textContent = '✓ Скопировано!';
+      setTimeout(() => shareBtn.textContent = '📋 Скопировать результат', 2000);
+    });
+  }
+}
+
+function resetGame() {
+  gameOver = false;
+  elapsed = 0;
+  timerEl.textContent = '0.00';
+  timerEl.className = 'timer';
+  btn.textContent = 'DEPLOY';
+  btn.style.transform = '';
+  btn.style.position = '';
+  btn.style.left = '';
+  btn.style.top = '';
+  btn.classList.remove('active', 'moving');
+  $('hint').textContent = 'Зажми и держи, чтобы задеплоить';
+  $('start-screen').style.display = '';
+  $('result-screen').classList.remove('visible');
+  progressFill.style.width = '0%';
+  progressFill.classList.remove('danger');
+  progressPct.textContent = '0%';
+  progressWrap.classList.remove('visible');
+  screenEl.classList.remove('shake', 'mega-shake', 'glitch');
+  vignetteEl.classList.remove('danger');
+  document.body.style.background = '';
+  document.body.style.filter = '';
+  document.body.className = '';
+  clearAllPopups();
+}
+
+// ============ EVENT LISTENERS ============
+// Mouse
+btn.addEventListener('mousedown', e => { e.preventDefault(); startHold(); });
+document.addEventListener('mouseup', () => { if (isHolding) endHold(); });
+
+// Touch
+btn.addEventListener('touchstart', e => { e.preventDefault(); startHold(); }, { passive: false });
+document.addEventListener('touchend', () => { if (isHolding) endHold(); });
+document.addEventListener('touchcancel', () => { if (isHolding) endHold(); });
+
+// Prevent context menu on long press
+btn.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (isHolding) e.preventDefault(); });
+
+// Prevent scroll during game
+document.addEventListener('touchmove', e => { if (isHolding) e.preventDefault(); }, { passive: false });
+</script>
+</body>
+</html>
